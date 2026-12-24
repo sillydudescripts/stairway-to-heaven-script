@@ -11,6 +11,7 @@ local STEP_HEIGHT     = 36
 local STEP_INTERVAL   = 0.01
 local GOAL_RANGE_SQ   = 200 * 200
 local UI_UPDATE_EVERY = 5
+local MAX_SECTIONS    = 10
 
 local RAY_DIR     = Vector3.new(0, -(STEP_HEIGHT + 10), 0)
 local RAY_OFFSETS = {
@@ -28,7 +29,6 @@ humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 local running    = true
 local stairCount = 0
 
--- UI
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name           = "StairClimberUI"
 screenGui.ResetOnSpawn   = false
@@ -113,7 +113,6 @@ local function setStatus(msg, color)
     statusLabel.TextColor3 = color or Color3.fromRGB(130, 210, 130)
 end
 
--- Goal tracking
 local goals = {}
 
 local function addGoal(inst)
@@ -145,6 +144,43 @@ local function findGoalNearby()
         end
     end
     return nil
+end
+
+local function getStairs()
+    local things = workspace:FindFirstChild("__THINGS")
+    local ic     = things and things:FindFirstChild("__INSTANCE_CONTAINER")
+    local active = ic     and ic:FindFirstChild("Active")
+    local sth    = active and active:FindFirstChild("StairwayToHeaven")
+    return sth and sth:FindFirstChild("Stairs")
+end
+
+local function getSectionY(section)
+    if section:IsA("Model") then
+        if not section:FindFirstChildWhichIsA("BasePart", true) then return nil end
+        local cf = section:GetBoundingBox()
+        return cf.Position.Y
+    end
+    local pos = getInstancePos(section)
+    return pos and pos.Y
+end
+
+local function trimSections()
+    local stairs = getStairs()
+    if not stairs then return end
+
+    local sections = stairs:GetChildren()
+    if #sections <= MAX_SECTIONS then return end
+
+    local list = {}
+    for _, section in ipairs(sections) do
+        local y = getSectionY(section)
+        if y then table.insert(list, {section = section, y = y}) end
+    end
+    table.sort(list, function(a, b) return a.y < b.y end)
+
+    for i = 1, math.min(#sections - MAX_SECTIONS, #list) do
+        list[i].section:Destroy()
+    end
 end
 
 local function cleanup()
@@ -189,11 +225,7 @@ local function getLandingY(pos)
 end
 
 local function getStairStartPos()
-    local things = workspace:FindFirstChild("__THINGS")
-    local ic     = things and things:FindFirstChild("__INSTANCE_CONTAINER")
-    local active = ic     and ic:FindFirstChild("Active")
-    local sth    = active and active:FindFirstChild("StairwayToHeaven")
-    local stairs = sth    and sth:FindFirstChild("Stairs")
+    local stairs = getStairs()
     if stairs then
         local kids = stairs:GetChildren()
         if #kids > 0 then
@@ -251,7 +283,6 @@ local function teleport(pos)
     hrp.Anchored = false
 end
 
--- Main
 setStatus("Teleporting to start...", Color3.fromRGB(100, 170, 255))
 task.wait(0.5)
 teleport(INITIAL_POS)
@@ -273,6 +304,8 @@ while running do
         markDone("🎉 Goal reached!")
         break
     end
+
+    trimSections()
 
     local cur   = hrp.Position
     local landY = getLandingY(cur)
