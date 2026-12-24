@@ -1,6 +1,5 @@
--- Services (cached at top — avoids repeated global lookups)
 local Players      = game:GetService("Players")
-local RunService   = game:GetService("RunService")
+local RunService = game:GetService("RunService")
 local workspace    = game:GetService("Workspace")
 
 local player    = Players.LocalPlayer
@@ -8,15 +7,13 @@ local character = player.Character or player.CharacterAdded:Wait()
 local hrp       = character:WaitForChild("HumanoidRootPart")
 local humanoid  = character:WaitForChild("Humanoid")
 
--- Constants
 local INITIAL_POS      = Vector3.new(124.663, -169.224, -573.175)
 local STEP_HEIGHT      = 36
 local STEP_INTERVAL    = 0.01
-local GOAL_RANGE_SQ    = 200 * 200  -- squared avoids sqrt every check
-local GOAL_SCAN_EVERY  = 30         -- full workspace scan interval (steps)
-local UI_UPDATE_EVERY  = 5          -- only redraw stair counter every N steps
+local GOAL_RANGE_SQ    = 200 * 200
+local GOAL_SCAN_EVERY  = 30
+local UI_UPDATE_EVERY  = 5
 
--- Pre-baked raycast offsets (no table creation per frame)
 local RAY_DIR     = Vector3.new(0, -(STEP_HEIGHT + 10), 0)
 local RAY_OFFSETS = {
     Vector3.new(0,  0,  0),
@@ -26,18 +23,15 @@ local RAY_OFFSETS = {
     Vector3.new(0,  0, -2),
 }
 
--- Roblox performance tweaks
-workspace.StreamingEnabled = false  -- disable if enabled; prevents chunk unloads mid-climb
+workspace.StreamingEnabled = false
 humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall,   false)
 humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,    false)
 humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 
--- State
 local running      = true
 local stairCount   = 0
-local stepsSince   = 0  -- shared counter for both goal scan and UI update
+local stepsSince   = 0
 
--- ── UI ──────────────────────────────────────────────────────────────────────
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name           = "StairClimberUI"
 screenGui.ResetOnSpawn   = false
@@ -113,7 +107,6 @@ local btnCorner = Instance.new("UICorner")
 btnCorner.CornerRadius = UDim.new(0, 7)
 btnCorner.Parent       = stopBtn
 
--- ── UI helpers ───────────────────────────────────────────────────────────────
 local function setStatus(msg, color)
     statusLabel.Text       = msg
     statusLabel.TextColor3 = color or Color3.fromRGB(130, 210, 130)
@@ -121,7 +114,6 @@ end
 
 local lastCountStr = "0 stairs"
 local function updateCount()
-    -- Build string only when it actually changed (avoids GC churn)
     local s = stairCount .. " stairs"
     if s ~= lastCountStr then
         lastCountStr     = s
@@ -150,16 +142,13 @@ stopBtn.MouseButton1Click:Connect(function()
     cleanup()
 end)
 
--- ── Raycasting ───────────────────────────────────────────────────────────────
 local rayParams = RaycastParams.new()
 rayParams.FilterDescendantsInstances = {character}
 rayParams.FilterType                 = Enum.RaycastFilterType.Exclude
 
--- cos(50°) precomputed — avoids math.deg + math.acos per hit
 local COS50 = math.cos(math.rad(50))
 
 local function getLandingY(pos)
-    -- Reuse a single origin vector to reduce allocations
     local ox = pos.X
     local oy = pos.Y + STEP_HEIGHT + 8
     local oz = pos.Z
@@ -174,9 +163,8 @@ local function getLandingY(pos)
     return nil
 end
 
--- ── Goal search ──────────────────────────────────────────────────────────────
 local cachedGoal     = nil
-local goalScanTimer  = GOAL_SCAN_EVERY  -- force scan on first call
+local goalScanTimer  = GOAL_SCAN_EVERY
 
 local function getInstancePos(inst)
     if inst:IsA("BasePart") then return inst.Position end
@@ -189,8 +177,7 @@ end
 
 local function findGoalNearby()
     goalScanTimer += 1
-
-    -- Fast path: validate cached goal without workspace scan
+    
     if cachedGoal and goalScanTimer < GOAL_SCAN_EVERY then
         local pos = getInstancePos(cachedGoal)
         if pos then
@@ -205,7 +192,6 @@ local function findGoalNearby()
         return nil
     end
 
-    -- Full scan
     goalScanTimer = 0
     local px, py, pz = hrp.Position.X, hrp.Position.Y, hrp.Position.Z
 
@@ -231,7 +217,6 @@ local function findGoalNearby()
     return cachedGoal
 end
 
--- ── Stair start lookup ───────────────────────────────────────────────────────
 local function getStairStartPos()
     local things = workspace:FindFirstChild("__THINGS")
     if things then
@@ -258,7 +243,6 @@ local function getStairStartPos()
     return INITIAL_POS
 end
 
--- ── EnterTeleport wait ───────────────────────────────────────────────────────
 local function waitForEnterTeleport()
     local enterPart
     local things = workspace:FindFirstChild("__THINGS")
@@ -304,7 +288,6 @@ local function waitForEnterTeleport()
     return false
 end
 
--- ── Main ─────────────────────────────────────────────────────────────────────
 setStatus("Teleporting to start...", Color3.fromRGB(100, 170, 255))
 task.wait(0.5)
 hrp.Anchored = true
@@ -353,7 +336,6 @@ while running do
         hrp.Anchored = false
         stairCount  += 1
 
-        -- Only update the label every N steps instead of every step
         if stepsSince % UI_UPDATE_EVERY == 0 then
             updateCount()
         end
