@@ -1,18 +1,16 @@
-local Players      = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local workspace    = game:GetService("Workspace")
+local Players   = game:GetService("Players")
+local workspace = game:GetService("Workspace")
 
 local player    = Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
 local hrp       = character:WaitForChild("HumanoidRootPart")
 local humanoid  = character:WaitForChild("Humanoid")
 
-local INITIAL_POS      = Vector3.new(124.663, -169.224, -573.175)
-local STEP_HEIGHT      = 36
-local STEP_INTERVAL    = 0.01
-local GOAL_RANGE_SQ    = 200 * 200
-local GOAL_SCAN_EVERY  = 30
-local UI_UPDATE_EVERY  = 5
+local INITIAL_POS     = Vector3.new(124.663, -169.224, -573.175)
+local STEP_HEIGHT     = 36
+local STEP_INTERVAL   = 0.01
+local GOAL_RANGE_SQ   = 200 * 200
+local UI_UPDATE_EVERY = 5
 
 local RAY_DIR     = Vector3.new(0, -(STEP_HEIGHT + 10), 0)
 local RAY_OFFSETS = {
@@ -23,15 +21,14 @@ local RAY_OFFSETS = {
     Vector3.new(0,  0, -2),
 }
 
-workspace.StreamingEnabled = false
-humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall,   false)
-humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,    false)
+humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall,    false)
+humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,     false)
 humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 
-local running      = true
-local stairCount   = 0
-local stepsSince   = 0
+local running    = true
+local stairCount = 0
 
+-- UI
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name           = "StairClimberUI"
 screenGui.ResetOnSpawn   = false
@@ -40,13 +37,13 @@ screenGui.IgnoreGuiInset = true
 screenGui.Parent         = player.PlayerGui
 
 local frame = Instance.new("Frame")
-frame.Size                  = UDim2.new(0, 210, 0, 110)
-frame.Position              = UDim2.new(0.5, -105, 0, 16)
-frame.BackgroundColor3      = Color3.fromRGB(12, 14, 20)
+frame.Size                   = UDim2.new(0, 210, 0, 110)
+frame.Position               = UDim2.new(0.5, -105, 0, 16)
+frame.BackgroundColor3       = Color3.fromRGB(12, 14, 20)
 frame.BackgroundTransparency = 0.12
-frame.BorderSizePixel       = 0
-frame.ClipsDescendants      = true
-frame.Parent                = screenGui
+frame.BorderSizePixel        = 0
+frame.ClipsDescendants       = true
+frame.Parent                 = screenGui
 
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 12)
@@ -61,47 +58,51 @@ local layout = Instance.new("UIListLayout")
 layout.FillDirection       = Enum.FillDirection.Vertical
 layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 layout.VerticalAlignment   = Enum.VerticalAlignment.Top
-layout.Padding             = UDim.new(0, 0)
+layout.SortOrder           = Enum.SortOrder.LayoutOrder
 layout.Parent              = frame
 
-local topPad = Instance.new("Frame")
-topPad.Size                  = UDim2.new(1, 0, 0, 8)
-topPad.BackgroundTransparency = 1
-topPad.Parent                = frame
+local function spacer(height, order)
+    local pad = Instance.new("Frame")
+    pad.Size                   = UDim2.new(1, 0, 0, height)
+    pad.BackgroundTransparency = 1
+    pad.LayoutOrder            = order
+    pad.Parent                 = frame
+end
+
+spacer(8, 1)
 
 local countLabel = Instance.new("TextLabel")
-countLabel.Size               = UDim2.new(1, 0, 0, 42)
+countLabel.Size                   = UDim2.new(1, 0, 0, 42)
 countLabel.BackgroundTransparency = 1
-countLabel.Text               = "0 stairs"
-countLabel.TextColor3         = Color3.fromRGB(215, 238, 255)
-countLabel.Font               = Enum.Font.GothamBold
-countLabel.TextSize           = 28
-countLabel.Parent             = frame
+countLabel.Text                   = "0 stairs"
+countLabel.TextColor3             = Color3.fromRGB(215, 238, 255)
+countLabel.Font                   = Enum.Font.GothamBold
+countLabel.TextSize               = 28
+countLabel.LayoutOrder            = 2
+countLabel.Parent                 = frame
 
 local statusLabel = Instance.new("TextLabel")
-statusLabel.Size               = UDim2.new(1, -16, 0, 16)
+statusLabel.Size                   = UDim2.new(1, -16, 0, 16)
 statusLabel.BackgroundTransparency = 1
-statusLabel.Text               = "Waiting..."
-statusLabel.TextColor3         = Color3.fromRGB(130, 210, 130)
-statusLabel.Font               = Enum.Font.Gotham
-statusLabel.TextSize           = 11
-statusLabel.TextXAlignment     = Enum.TextXAlignment.Center
-statusLabel.Parent             = frame
+statusLabel.Text                   = "Waiting..."
+statusLabel.TextColor3             = Color3.fromRGB(130, 210, 130)
+statusLabel.Font                   = Enum.Font.Gotham
+statusLabel.TextSize               = 11
+statusLabel.LayoutOrder            = 3
+statusLabel.Parent                 = frame
 
-local gap = Instance.new("Frame")
-gap.Size                  = UDim2.new(1, 0, 0, 6)
-gap.BackgroundTransparency = 1
-gap.Parent                = frame
+spacer(6, 4)
 
 local stopBtn = Instance.new("TextButton")
-stopBtn.Size            = UDim2.new(1, -20, 0, 28)
+stopBtn.Size             = UDim2.new(1, -20, 0, 28)
 stopBtn.BackgroundColor3 = Color3.fromRGB(195, 55, 55)
-stopBtn.Text            = "⏹  STOP"
-stopBtn.TextColor3      = Color3.fromRGB(255, 255, 255)
-stopBtn.Font            = Enum.Font.GothamBold
-stopBtn.TextSize        = 13
-stopBtn.BorderSizePixel = 0
-stopBtn.Parent          = frame
+stopBtn.Text             = "⏹  STOP"
+stopBtn.TextColor3       = Color3.fromRGB(255, 255, 255)
+stopBtn.Font             = Enum.Font.GothamBold
+stopBtn.TextSize         = 13
+stopBtn.BorderSizePixel  = 0
+stopBtn.LayoutOrder      = 5
+stopBtn.Parent           = frame
 
 local btnCorner = Instance.new("UICorner")
 btnCorner.CornerRadius = UDim.new(0, 7)
@@ -112,24 +113,51 @@ local function setStatus(msg, color)
     statusLabel.TextColor3 = color or Color3.fromRGB(130, 210, 130)
 end
 
-local lastCountStr = "0 stairs"
-local function updateCount()
-    local s = stairCount .. " stairs"
-    if s ~= lastCountStr then
-        lastCountStr     = s
-        countLabel.Text  = s
+-- Goal tracking
+local goals = {}
+
+local function addGoal(inst)
+    if inst.Name:lower() == "goal" then
+        goals[inst] = true
     end
 end
 
+for _, d in ipairs(workspace:GetDescendants()) do addGoal(d) end
+local goalConn = workspace.DescendantAdded:Connect(addGoal)
+
+local function getInstancePos(inst)
+    if inst:IsA("BasePart") then return inst.Position end
+    if inst:IsA("Model") and inst.PrimaryPart then return inst.PrimaryPart.Position end
+    local part = inst:FindFirstChildWhichIsA("BasePart", true)
+    return part and part.Position
+end
+
+local function findGoalNearby()
+    for goal in pairs(goals) do
+        if not goal.Parent then
+            goals[goal] = nil
+        else
+            local pos = getInstancePos(goal)
+            if pos then
+                local d = pos - hrp.Position
+                if d:Dot(d) <= GOAL_RANGE_SQ then return goal end
+            end
+        end
+    end
+    return nil
+end
+
 local function cleanup()
+    goalConn:Disconnect()
     humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall,    true)
     humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,     true)
     humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-    if screenGui and screenGui.Parent then screenGui:Destroy() end
+    if screenGui.Parent then screenGui:Destroy() end
 end
 
 local function markDone(msg)
     running = false
+    countLabel.Text = stairCount .. " stairs"
     setStatus(msg or "Done.", Color3.fromRGB(100, 255, 160))
     stopBtn.BackgroundColor3 = Color3.fromRGB(40, 130, 75)
     stopBtn.Text = "✓ Done"
@@ -149,12 +177,9 @@ rayParams.FilterType                 = Enum.RaycastFilterType.Exclude
 local COS50 = math.cos(math.rad(50))
 
 local function getLandingY(pos)
-    local ox = pos.X
     local oy = pos.Y + STEP_HEIGHT + 8
-    local oz = pos.Z
-    for i = 1, #RAY_OFFSETS do
-        local off    = RAY_OFFSETS[i]
-        local origin = Vector3.new(ox + off.X, oy, oz + off.Z)
+    for _, off in ipairs(RAY_OFFSETS) do
+        local origin = Vector3.new(pos.X + off.X, oy, pos.Z + off.Z)
         local result = workspace:Raycast(origin, RAY_DIR, rayParams)
         if result and result.Normal.Y >= COS50 then
             return result.Position.Y + 3
@@ -163,98 +188,30 @@ local function getLandingY(pos)
     return nil
 end
 
-local cachedGoal     = nil
-local goalScanTimer  = GOAL_SCAN_EVERY
-
-local function getInstancePos(inst)
-    if inst:IsA("BasePart") then return inst.Position end
-    if inst.PrimaryPart     then return inst.PrimaryPart.Position end
-    for _, d in ipairs(inst:GetDescendants()) do
-        if d:IsA("BasePart") then return d.Position end
-    end
-    return nil
-end
-
-local function findGoalNearby()
-    goalScanTimer += 1
-    
-    if cachedGoal and goalScanTimer < GOAL_SCAN_EVERY then
-        local pos = getInstancePos(cachedGoal)
-        if pos then
-            local dx = pos.X - hrp.Position.X
-            local dy = pos.Y - hrp.Position.Y
-            local dz = pos.Z - hrp.Position.Z
-            if (dx*dx + dy*dy + dz*dz) <= GOAL_RANGE_SQ then
-                return cachedGoal
-            end
-        end
-        cachedGoal = nil
-        return nil
-    end
-
-    goalScanTimer = 0
-    local px, py, pz = hrp.Position.X, hrp.Position.Y, hrp.Position.Z
-
-    local function search(parent)
-        for _, child in ipairs(parent:GetChildren()) do
-            if child.Name:lower() == "goal" then
-                local pos = getInstancePos(child)
-                if pos then
-                    local dx = pos.X - px
-                    local dy = pos.Y - py
-                    local dz = pos.Z - pz
-                    if (dx*dx + dy*dy + dz*dz) <= GOAL_RANGE_SQ then
-                        return child
-                    end
-                end
-            end
-            local found = search(child)
-            if found then return found end
-        end
-    end
-
-    cachedGoal = search(workspace)
-    return cachedGoal
-end
-
 local function getStairStartPos()
     local things = workspace:FindFirstChild("__THINGS")
-    if things then
-        local ic     = things:FindFirstChild("__INSTANCE_CONTAINER")
-        local active = ic     and ic:FindFirstChild("Active")
-        local sth    = active and active:FindFirstChild("StairwayToHeaven")
-        local stairs = sth    and sth:FindFirstChild("Stairs")
-        if stairs then
-            local kids = stairs:GetChildren()
-            if #kids > 0 then
-                local picked = kids[math.random(1, #kids)]
-                if picked:IsA("Model") then
-                    local pp = picked.PrimaryPart
-                    if pp then return pp.Position + Vector3.new(0, 4, 0) end
-                    for _, d in ipairs(picked:GetDescendants()) do
-                        if d:IsA("BasePart") then return d.Position + Vector3.new(0, 4, 0) end
-                    end
-                elseif picked:IsA("BasePart") then
-                    return picked.Position + Vector3.new(0, 4, 0)
-                end
-            end
+    local ic     = things and things:FindFirstChild("__INSTANCE_CONTAINER")
+    local active = ic     and ic:FindFirstChild("Active")
+    local sth    = active and active:FindFirstChild("StairwayToHeaven")
+    local stairs = sth    and sth:FindFirstChild("Stairs")
+    if stairs then
+        local kids = stairs:GetChildren()
+        if #kids > 0 then
+            local pos = getInstancePos(kids[math.random(1, #kids)])
+            if pos then return pos + Vector3.new(0, 4, 0) end
         end
     end
     return INITIAL_POS
 end
 
 local function waitForEnterTeleport()
-    local enterPart
-    local things = workspace:FindFirstChild("__THINGS")
-    if things then
-        local inst = things:FindFirstChild("Instances")
-        local sth  = inst and inst:FindFirstChild("StairwayToHeaven")
-        local tps  = sth  and sth:FindFirstChild("Teleports")
-        enterPart  = tps  and tps:FindFirstChild("EnterTeleport")
-    end
-    if not enterPart then
-        enterPart = workspace:FindFirstChild("EnterTeleport", true)
-    end
+    local things    = workspace:FindFirstChild("__THINGS")
+    local inst      = things and things:FindFirstChild("Instances")
+    local sth       = inst   and inst:FindFirstChild("StairwayToHeaven")
+    local tps       = sth    and sth:FindFirstChild("Teleports")
+    local enterPart = tps    and tps:FindFirstChild("EnterTeleport")
+    enterPart = enterPart or workspace:FindFirstChild("EnterTeleport", true)
+
     if not enterPart then
         setStatus("EnterTeleport not found, skipping.", Color3.fromRGB(255, 170, 60))
         task.wait(1)
@@ -263,7 +220,7 @@ local function waitForEnterTeleport()
 
     setStatus("Walk into EnterTeleport...", Color3.fromRGB(210, 210, 80))
     local part = (enterPart:IsA("BasePart") and enterPart)
-              or (enterPart:IsA("Model")    and enterPart.PrimaryPart)
+              or (enterPart:IsA("Model") and enterPart.PrimaryPart)
 
     if part then
         local hs = part.Size / 2
@@ -288,11 +245,16 @@ local function waitForEnterTeleport()
     return false
 end
 
+local function teleport(pos)
+    hrp.Anchored = true
+    hrp.CFrame   = CFrame.new(pos)
+    hrp.Anchored = false
+end
+
+-- Main
 setStatus("Teleporting to start...", Color3.fromRGB(100, 170, 255))
 task.wait(0.5)
-hrp.Anchored = true
-hrp.CFrame   = CFrame.new(INITIAL_POS)
-hrp.Anchored = false
+teleport(INITIAL_POS)
 task.wait(0.4)
 
 waitForEnterTeleport()
@@ -300,45 +262,34 @@ if not running then return end
 
 setStatus("Finding stair...", Color3.fromRGB(100, 255, 160))
 task.wait(0.2)
-hrp.Anchored = true
-hrp.CFrame   = CFrame.new(getStairStartPos())
-hrp.Anchored = false
+teleport(getStairStartPos())
 task.wait(0.4)
 
+local waiting = false
 setStatus("Climbing...", Color3.fromRGB(100, 220, 255))
 
 while running do
-    stepsSince += 1
-
     if findGoalNearby() then
         markDone("🎉 Goal reached!")
         break
     end
 
-    local landY = getLandingY(hrp.Position)
-
-    if not landY then
-        setStatus("Waiting for next floor...", Color3.fromRGB(255, 195, 70))
-        repeat
-            task.wait(STEP_INTERVAL)
-            if not running then break end
-            landY = getLandingY(hrp.Position)
-            if findGoalNearby() then markDone("🎉 Goal reached!") break end
-        until landY or not running
-        if not running then break end
-        setStatus("Climbing...", Color3.fromRGB(100, 220, 255))
-    end
+    local cur   = hrp.Position
+    local landY = getLandingY(cur)
 
     if landY then
-        local cur = hrp.Position
-        hrp.Anchored = true
-        hrp.CFrame   = CFrame.new(cur.X, landY, cur.Z)
-        hrp.Anchored = false
-        stairCount  += 1
-
-        if stepsSince % UI_UPDATE_EVERY == 0 then
-            updateCount()
+        if waiting then
+            waiting = false
+            setStatus("Climbing...", Color3.fromRGB(100, 220, 255))
         end
+        teleport(Vector3.new(cur.X, landY, cur.Z))
+        stairCount += 1
+        if stairCount % UI_UPDATE_EVERY == 0 then
+            countLabel.Text = stairCount .. " stairs"
+        end
+    elseif not waiting then
+        waiting = true
+        setStatus("Waiting for next floor...", Color3.fromRGB(255, 195, 70))
     end
 
     task.wait(STEP_INTERVAL)
