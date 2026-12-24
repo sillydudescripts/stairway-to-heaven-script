@@ -28,6 +28,11 @@ humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 
 local running    = true
 local stairCount = 0
+local reachedTop = false
+
+local rayParams = RaycastParams.new()
+rayParams.FilterDescendantsInstances = {character}
+rayParams.FilterType                 = Enum.RaycastFilterType.Exclude
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name           = "StairClimberUI"
@@ -164,6 +169,16 @@ local function getSectionY(section)
     return pos and pos.Y
 end
 
+local function isStandingOn(section)
+    for _, off in ipairs(RAY_OFFSETS) do
+        local result = workspace:Raycast(hrp.Position + off, Vector3.new(0, -8, 0), rayParams)
+        if result and (result.Instance == section or result.Instance:IsDescendantOf(section)) then
+            return true
+        end
+    end
+    return false
+end
+
 local function trimSections()
     local stairs = getStairs()
     if not stairs then return end
@@ -176,7 +191,13 @@ local function trimSections()
         local y = getSectionY(section)
         if y then table.insert(list, {section = section, y = y}) end
     end
+    if #list == 0 then return end
     table.sort(list, function(a, b) return a.y < b.y end)
+
+    if not reachedTop then
+        if not isStandingOn(list[#list].section) then return end
+        reachedTop = true
+    end
 
     for i = 1, math.min(#sections - MAX_SECTIONS, #list) do
         list[i].section:Destroy()
@@ -205,10 +226,6 @@ stopBtn.MouseButton1Click:Connect(function()
     running = false
     cleanup()
 end)
-
-local rayParams = RaycastParams.new()
-rayParams.FilterDescendantsInstances = {character}
-rayParams.FilterType                 = Enum.RaycastFilterType.Exclude
 
 local COS50 = math.cos(math.rad(50))
 
@@ -305,8 +322,6 @@ while running do
         break
     end
 
-    trimSections()
-
     local cur   = hrp.Position
     local landY = getLandingY(cur)
 
@@ -316,6 +331,7 @@ while running do
             setStatus("Climbing...", Color3.fromRGB(100, 220, 255))
         end
         teleport(Vector3.new(cur.X, landY, cur.Z))
+        trimSections()
         stairCount += 1
         if stairCount % UI_UPDATE_EVERY == 0 then
             countLabel.Text = stairCount .. " stairs"
